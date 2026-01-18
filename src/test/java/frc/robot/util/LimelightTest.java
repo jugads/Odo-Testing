@@ -12,15 +12,29 @@ public class LimelightTest {
 
     private Limelight limelight;
     private String limelightName;
+    private NetworkTableInstance ntInstance;
     private static int testCounter = 0;
 
     @BeforeEach
     void setUp() {
         HAL.initialize(500, 0);
-        NetworkTableInstance.getDefault().startLocal();
+        ntInstance = NetworkTableInstance.getDefault();
+        ntInstance.startLocal();
         // Use unique name per test to avoid state pollution between tests
         limelightName = "limelight-test-" + (testCounter++);
         limelight = new Limelight(limelightName);
+    }
+
+    /**
+     * Helper to set a value and wait for event processing.
+     * NetworkTable listeners execute asynchronously, so we need to
+     * flush and give the event thread time to process.
+     */
+    private void setValueAndWait(String key, double value) throws InterruptedException {
+        ntInstance.getTable(limelightName).getEntry(key).setDouble(value);
+        ntInstance.flush();
+        // Give the listener thread time to process the event
+        Thread.sleep(50);
     }
 
     @Test
@@ -46,34 +60,22 @@ public class LimelightTest {
     }
 
     @Test
-    void isSeeingValidTargetReturnsTrueWhenTargetPresent() {
-        NetworkTableInstance.getDefault()
-            .getTable(limelightName)
-            .getEntry("tv")
-            .setDouble(1.0);
-
+    void isSeeingValidTargetReturnsTrueWhenTargetPresent() throws InterruptedException {
+        setValueAndWait("tv", 1.0);
         assertTrue(limelight.isSeeingValidTarget());
     }
 
     @Test
-    void getTXReturnsSetValue() {
+    void getTXReturnsSetValue() throws InterruptedException {
         double expectedTx = 15.5;
-        NetworkTableInstance.getDefault()
-            .getTable(limelightName)
-            .getEntry("tx")
-            .setDouble(expectedTx);
-
+        setValueAndWait("tx", expectedTx);
         assertEquals(expectedTx, limelight.getTX(), 0.001);
     }
 
     @Test
-    void getTYReturnsSetValue() {
+    void getTYReturnsSetValue() throws InterruptedException {
         double expectedTy = -8.3;
-        NetworkTableInstance.getDefault()
-            .getTable(limelightName)
-            .getEntry("ty")
-            .setDouble(expectedTy);
-
+        setValueAndWait("ty", expectedTy);
         assertEquals(expectedTy, limelight.getTY(), 0.001);
     }
 

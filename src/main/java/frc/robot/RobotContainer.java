@@ -9,11 +9,7 @@ import static frc.robot.Constants.DrivetrainConstants.kTARGET;
 
 import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StructPublisher;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
@@ -41,19 +37,17 @@ public class RobotContainer {
 
   private final Telemetry logger = new Telemetry(MAX_SPEED);
   private final CommandXboxController joystick = new CommandXboxController(0);
+  private final DashboardManager dashboard = DashboardManager.getInstance();
 
   public final CommandSwerveDrivetrain drivetrain = TunerConstants.createDrivetrain();
   public final TidalLock tidalLock = new TidalLock();
   public final Limelight tagLimelight = new Limelight("limelight-intake");
 
-  private final StructPublisher<Pose2d> posePublisher = NetworkTableInstance.getDefault()
-      .getStructTopic("MyPose", Pose2d.struct)
-      .publish();
-
   public RobotContainer() {
     configureDefaultCommand();
     configureButtonBindings();
     configureSysIdBindings();
+    configureDashboard();
     drivetrain.registerTelemetry(logger::telemeterize);
   }
 
@@ -91,6 +85,12 @@ public class RobotContainer {
     joystick.start().and(joystick.x()).whileTrue(drivetrain.sysIdQuasistatic(Direction.kReverse));
   }
 
+  private void configureDashboard() {
+    dashboard.setMaxSpeed(MAX_SPEED);
+    dashboard.registerPose("MyPose", drivetrain::getGlobalPose);
+    dashboard.registerDouble("Angle to Hub", () -> drivetrain.getAngleToHub().getDegrees());
+  }
+
   private double getTidalLockRotation() {
     return tidalLock.getOutput(
         drivetrain.getPigeon2().getYaw().getValueAsDouble(),
@@ -111,9 +111,8 @@ public class RobotContainer {
 
   public void dashboardUpdates() {
     tagLimelight.uploadGyro(drivetrain.getPigeon2().getRotation2d().getDegrees());
-    posePublisher.set(drivetrain.getGlobalPose());
+    dashboard.updateRegisteredValues();
     updateVisionMeasurements();
-    SmartDashboard.putNumber("Angle to Hub", drivetrain.getAngleToHub().getDegrees());
   }
 
   private void updateVisionMeasurements() {
