@@ -333,4 +333,31 @@ public class LimelightHelpersTest {
             new LimelightHelpers.LimelightTarget_Detector();
         assertNotNull(target);
     }
+
+    @Test
+    void ledModeEnumHasCorrectValues() {
+        assertEquals(0, LimelightHelpers.LEDMode.PIPELINE_CONTROL.value);
+        assertEquals(1, LimelightHelpers.LEDMode.FORCE_OFF.value);
+        assertEquals(2, LimelightHelpers.LEDMode.FORCE_BLINK.value);
+        assertEquals(3, LimelightHelpers.LEDMode.FORCE_ON.value);
+    }
+
+    @Test
+    void streamModeEnumHasCorrectValues() {
+        assertEquals(0, LimelightHelpers.StreamMode.STANDARD.value);
+        assertEquals(1, LimelightHelpers.StreamMode.PIP_MAIN.value);
+        assertEquals(2, LimelightHelpers.StreamMode.PIP_SECONDARY.value);
+    }
+
+    @Test
+    void setLEDModeWithEnumDoesNotThrow() {
+        assertDoesNotThrow(() ->
+            LimelightHelpers.setLEDMode(LIMELIGHT_NAME, LimelightHelpers.LEDMode.FORCE_ON));
+    }
+
+    @Test
+    void setStreamModeWithEnumDoesNotThrow() {
+        assertDoesNotThrow(() ->
+            LimelightHelpers.setStreamMode(LIMELIGHT_NAME, LimelightHelpers.StreamMode.PIP_MAIN));
+    }
 }
