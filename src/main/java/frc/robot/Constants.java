@@ -11,20 +11,22 @@ import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
 
-public class Constants {
-    public class VisionConstants {
+public final class Constants {
+    private Constants() {} // Prevent instantiation
+
+    public static final class VisionConstants {
         public static final String kAPRILTAG_LL_NAME = "limelight-intake";
         public static final Translation2d kBLUEHUBPOSE = new Translation2d(4.634, 4.029);
         public static final Translation2d kREDHUBPOSE = new Translation2d(11.919, 4.029);
     }
 
-    public class TidalLockConstants {
+    public static final class TidalLockConstants {
         public static final double kP = 0.15;
         public static final double kI = 0.1;
         public static final double kD = 0.0;
         public static final double kVELOCITY_MULTIPLIER = 0.1;
     }
-    public class DrivetrainConstants {
+    public static final class DrivetrainConstants {
         private static final APConstraints kConstraints = new APConstraints()
             .withAcceleration(10.0)
             .withJerk(2.0);

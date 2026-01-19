@@ -40,6 +40,27 @@ public class LimelightHelpers {
 
     private static final Map<String, DoubleArrayEntry> doubleArrayEntries = new ConcurrentHashMap<>();
 
+    /** LED control modes for Limelight */
+    public enum LEDMode {
+        PIPELINE_CONTROL(0),
+        FORCE_OFF(1),
+        FORCE_BLINK(2),
+        FORCE_ON(3);
+
+        public final int value;
+        LEDMode(int value) { this.value = value; }
+    }
+
+    /** Stream modes for Limelight camera output */
+    public enum StreamMode {
+        STANDARD(0),
+        PIP_MAIN(1),
+        PIP_SECONDARY(2);
+
+        public final int value;
+        StreamMode(int value) { this.value = value; }
+    }
+
     /**
      * Represents a Color/Retroreflective Target Result extracted from JSON Output
      */
@@ -616,7 +637,7 @@ public class LimelightHelpers {
     static boolean profileJSON = false;
 
     static final String sanitizeName(String name) {
-        if (name == "" || name == null) {
+        if (name == null || name.isEmpty()) {
             return "limelight";
         }
         return name;
@@ -1361,47 +1382,63 @@ public class LimelightHelpers {
     }
 
     /**
-     * Sets LED mode to be controlled by the current pipeline.
+     * Sets the LED mode using the LEDMode enum.
      * @param limelightName Name of the Limelight camera
+     * @param mode The LED mode to set
      */
+    public static void setLEDMode(String limelightName, LEDMode mode) {
+        setLimelightNTDouble(limelightName, "ledMode", mode.value);
+    }
+
+    /** @deprecated Use {@link #setLEDMode(String, LEDMode)} with {@link LEDMode#PIPELINE_CONTROL} instead */
+    @Deprecated
     public static void setLEDMode_PipelineControl(String limelightName) {
-        setLimelightNTDouble(limelightName, "ledMode", 0);
+        setLEDMode(limelightName, LEDMode.PIPELINE_CONTROL);
     }
 
+    /** @deprecated Use {@link #setLEDMode(String, LEDMode)} with {@link LEDMode#FORCE_OFF} instead */
+    @Deprecated
     public static void setLEDMode_ForceOff(String limelightName) {
-        setLimelightNTDouble(limelightName, "ledMode", 1);
+        setLEDMode(limelightName, LEDMode.FORCE_OFF);
     }
 
+    /** @deprecated Use {@link #setLEDMode(String, LEDMode)} with {@link LEDMode#FORCE_BLINK} instead */
+    @Deprecated
     public static void setLEDMode_ForceBlink(String limelightName) {
-        setLimelightNTDouble(limelightName, "ledMode", 2);
+        setLEDMode(limelightName, LEDMode.FORCE_BLINK);
     }
 
+    /** @deprecated Use {@link #setLEDMode(String, LEDMode)} with {@link LEDMode#FORCE_ON} instead */
+    @Deprecated
     public static void setLEDMode_ForceOn(String limelightName) {
-        setLimelightNTDouble(limelightName, "ledMode", 3);
+        setLEDMode(limelightName, LEDMode.FORCE_ON);
     }
 
     /**
-     * Enables standard side-by-side stream mode.
+     * Sets the stream mode using the StreamMode enum.
      * @param limelightName Name of the Limelight camera
+     * @param mode The stream mode to set
      */
+    public static void setStreamMode(String limelightName, StreamMode mode) {
+        setLimelightNTDouble(limelightName, "stream", mode.value);
+    }
+
+    /** @deprecated Use {@link #setStreamMode(String, StreamMode)} with {@link StreamMode#STANDARD} instead */
+    @Deprecated
     public static void setStreamMode_Standard(String limelightName) {
-        setLimelightNTDouble(limelightName, "stream", 0);
+        setStreamMode(limelightName, StreamMode.STANDARD);
     }
 
-    /**
-     * Enables Picture-in-Picture mode with secondary stream in the corner.
-     * @param limelightName Name of the Limelight camera
-     */
+    /** @deprecated Use {@link #setStreamMode(String, StreamMode)} with {@link StreamMode#PIP_MAIN} instead */
+    @Deprecated
     public static void setStreamMode_PiPMain(String limelightName) {
-        setLimelightNTDouble(limelightName, "stream", 1);
+        setStreamMode(limelightName, StreamMode.PIP_MAIN);
     }
 
-    /**
-     * Enables Picture-in-Picture mode with primary stream in the corner.
-     * @param limelightName Name of the Limelight camera
-     */
+    /** @deprecated Use {@link #setStreamMode(String, StreamMode)} with {@link StreamMode#PIP_SECONDARY} instead */
+    @Deprecated
     public static void setStreamMode_PiPSecondary(String limelightName) {
-        setLimelightNTDouble(limelightName, "stream", 2);
+        setStreamMode(limelightName, StreamMode.PIP_SECONDARY);
     }
 
 
@@ -1600,7 +1637,7 @@ public class LimelightHelpers {
         try {
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
-            if (snapshotName != null && snapshotName != "") {
+            if (snapshotName != null && !snapshotName.isEmpty()) {
                 connection.setRequestProperty("snapname", snapshotName);
             }
 
