@@ -29,6 +29,7 @@ import frc.robot.generated.TunerConstants;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
 import frc.robot.util.Limelight;
 import frc.robot.util.TidalLock;
+import frc.robot.commands.TrackFuel;
 import java.security.Timestamp;
 
 public class RobotContainer {
@@ -60,6 +61,7 @@ public class RobotContainer {
     TunerConstants.createDrivetrain();
   public final TidalLock tidalLock = new TidalLock();
   public final Limelight tagLimelight = new Limelight("limelight-intake");
+  public final Limelight intakeLimelight = new Limelight("limelight-back");
   StructPublisher<Pose2d> publisher = NetworkTableInstance.getDefault()
     .getStructTopic("MyPose", Pose2d.struct)
     .publish();
@@ -143,6 +145,9 @@ joystick.rightTrigger().whileTrue(
     joystick
       .leftBumper()
       .onTrue(drivetrain.runOnce(drivetrain::seedFieldCentric));
+    joystick
+      .x()
+      .whileTrue(new TrackFuel(drivetrain, intakeLimelight));
 
     drivetrain.registerTelemetry(logger::telemeterize);
   }
