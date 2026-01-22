@@ -67,6 +67,7 @@ RobotContainer
 - **CommandSwerveDrivetrain.java**: Swerve subsystem with pose estimator, autopilot support, SysId routines
 - **LimelightSubscriber.java**: Event-driven MegaTag2 subscriber with debug publishing
 - **DashboardManager.java**: Singleton for NT4 publishing, module visualization
+- **TidalLock.java**: PID rotational lock; `getOutput(headingErrorDegrees, lateralVelocity)` returns rad/s
 - **Constants.java**: Vision, TidalLock, and Drivetrain constants including hub positions
 
 ### Gyro-Vision Synchronization
@@ -75,6 +76,10 @@ Critical for MegaTag2 accuracy:
 1. `onEnable()` resets Pigeon2 yaw to 0 and immediately uploads to Limelight
 2. `dashboardUpdates()` uploads gyro every cycle via `tagLimelight.uploadGyro()`
 3. Both `autonomousInit()` and `teleopInit()` call `onEnable()` to ensure sync
+
+### Unit Conventions
+
+All rotation uses **degrees** internally. `Math.toRadians()` is applied only at the `withRotationalRate()` boundary. Heading error convention: 0° = pointing at target, positive = target left (CCW). See [docs/UNIT-CONVENTIONS.md](docs/UNIT-CONVENTIONS.md) for full details.
 
 ### Testing Notes
 
