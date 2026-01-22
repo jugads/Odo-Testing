@@ -8,6 +8,7 @@ import edu.wpi.first.networktables.NetworkTable;
 import edu.wpi.first.networktables.NetworkTableEvent;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.networktables.PubSubOption;
+import frc.robot.DashboardManager;
 import frc.robot.LimelightHelpers;
 import frc.robot.LimelightHelpers.PoseEstimate;
 import frc.robot.LimelightHelpers.RawFiducial;
@@ -20,19 +21,24 @@ import java.util.concurrent.atomic.AtomicReference;
  * Event-driven subscriber for Limelight NetworkTable data.
  * Uses NetworkTable listeners instead of polling for improved performance.
  * All data access is thread-safe via AtomicReference.
+ *
+ * Uses MegaTag2 (botpose_orb_wpiblue) for pose estimation which requires
+ * robot orientation to be uploaded via uploadGyro() or uploadRobotOrientation().
  */
 public class LimelightSubscriber {
 
     private final String name;
     private final NetworkTable table;
     private final NetworkTableInstance ntInstance;
+    private final DashboardManager dashboard;
 
     // Atomic storage for thread-safe access from listener callbacks
     private final AtomicReference<Double> tx = new AtomicReference<>(0.0);
     private final AtomicReference<Double> ty = new AtomicReference<>(0.0);
     private final AtomicBoolean hasTarget = new AtomicBoolean(false);
     private final AtomicReference<PoseEstimate> poseEstimate = new AtomicReference<>(new PoseEstimate());
-    private final AtomicReference<double[]> robotOrientation = new AtomicReference<>(new double[6]);
+    private final AtomicReference<double[]> rawPoseData = new AtomicReference<>(new double[0]);
+    private final AtomicReference<Double> lastUploadedGyroYaw = new AtomicReference<>(0.0);
 
     // Subscribers for each topic
     private final DoubleSubscriber txSubscriber;
@@ -48,6 +54,8 @@ public class LimelightSubscriber {
 
     /**
      * Creates a new LimelightSubscriber for the specified Limelight.
+     * Subscribes to MegaTag2 pose data (botpose_orb_wpiblue) which requires
+     * robot orientation to be uploaded for accurate localization.
      *
      * @param limelightName The name of the Limelight (e.g., "limelight-intake")
      */
@@ -55,6 +63,7 @@ public class LimelightSubscriber {
         this.name = limelightName;
         this.ntInstance = NetworkTableInstance.getDefault();
         this.table = ntInstance.getTable(limelightName);
+        this.dashboard = DashboardManager.getInstance();
 
         // Create subscribers with appropriate options
         // SendAll ensures we get all updates, not just periodic ones
@@ -64,7 +73,8 @@ public class LimelightSubscriber {
             PubSubOption.sendAll(true), PubSubOption.keepDuplicates(true));
         tvSubscriber = table.getDoubleTopic("tv").subscribe(0.0,
             PubSubOption.sendAll(true), PubSubOption.keepDuplicates(true));
-        botposeSubscriber = table.getDoubleArrayTopic("botpose_wpiblue").subscribe(new double[0],
+        // Use MegaTag2 (orb) instead of MegaTag1 for better accuracy with gyro fusion
+        botposeSubscriber = table.getDoubleArrayTopic("botpose_orb_wpiblue").subscribe(new double[0],
             PubSubOption.sendAll(true), PubSubOption.keepDuplicates(true));
 
         // Register listeners
@@ -113,7 +123,7 @@ public class LimelightSubscriber {
             }
         );
 
-        // Botpose listener - parses full pose estimate
+        // Botpose listener - parses full MegaTag2 pose estimate
         botposeListenerHandle = ntInstance.addListener(
             botposeSubscriber,
             valueEvents,
@@ -121,6 +131,7 @@ public class LimelightSubscriber {
                 if (event.valueData != null) {
                     double[] poseData = event.valueData.value.getDoubleArray();
                     long serverTime = event.valueData.value.getServerTime();
+                    rawPoseData.set(poseData);
                     PoseEstimate estimate = parsePoseEstimate(poseData, serverTime);
                     poseEstimate.set(estimate);
                 }
@@ -168,7 +179,7 @@ public class LimelightSubscriber {
             avgTagDist,
             avgTagArea,
             rawFiducials,
-            false // isMegaTag2 - determined by which topic we're subscribed to
+            true // isMegaTag2 - using botpose_orb_wpiblue
         );
     }
 
@@ -209,8 +220,7 @@ public class LimelightSubscriber {
      */
     public void uploadRobotOrientation(double yaw, double yawRate, double pitch,
                                        double pitchRate, double roll, double rollRate) {
-        double[] orientation = {yaw, yawRate, pitch, pitchRate, roll, rollRate};
-        robotOrientation.set(orientation);
+        lastUploadedGyroYaw.set(yaw);
         LimelightHelpers.SetRobotOrientation(name, yaw, yawRate, pitch, pitchRate, roll, rollRate);
     }
 
@@ -219,6 +229,21 @@ public class LimelightSubscriber {
      */
     public void uploadGyro(double yawDegrees) {
         uploadRobotOrientation(yawDegrees, 0, 0, 0, 0, 0);
+    }
+
+    /**
+     * Gets the last uploaded gyro yaw value.
+     */
+    public double getLastUploadedGyroYaw() {
+        return lastUploadedGyroYaw.get();
+    }
+
+    /**
+     * Gets the raw pose data array from MegaTag2.
+     * Format: [x, y, z, roll, pitch, yaw, latency, tagCount, tagSpan, avgTagDist, avgTagArea, ...]
+     */
+    public double[] getRawPoseData() {
+        return rawPoseData.get();
     }
 
     /**
@@ -271,6 +296,65 @@ public class LimelightSubscriber {
      */
     public String getName() {
         return name;
+    }
+
+    /**
+     * Publishes debug information to the dashboard for diagnosing pose estimation issues.
+     * Call this periodically (e.g., in robotPeriodic) to see real-time debug data.
+     *
+     * @param gyroPose The current gyro/odometry-based pose from the drivetrain
+     */
+    public void publishDebugInfo(Pose2d gyroPose) {
+        double[] rawData = rawPoseData.get();
+        PoseEstimate estimate = poseEstimate.get();
+
+        // Limelight raw data breakdown
+        if (rawData != null && rawData.length >= 11) {
+            dashboard.publishToSmartDashboard("LL/Raw X (m)", rawData[0]);
+            dashboard.publishToSmartDashboard("LL/Raw Y (m)", rawData[1]);
+            dashboard.publishToSmartDashboard("LL/Raw Z (m)", rawData[2]);
+            dashboard.publishToSmartDashboard("LL/Raw Roll (deg)", rawData[3]);
+            dashboard.publishToSmartDashboard("LL/Raw Pitch (deg)", rawData[4]);
+            dashboard.publishToSmartDashboard("LL/Raw Yaw (deg)", rawData[5]);
+            dashboard.publishToSmartDashboard("LL/Latency (ms)", rawData[6]);
+            dashboard.publishToSmartDashboard("LL/Tag Count", rawData[7]);
+            dashboard.publishToSmartDashboard("LL/Tag Span (m)", rawData[8]);
+            dashboard.publishToSmartDashboard("LL/Avg Tag Dist (m)", rawData[9]);
+            dashboard.publishToSmartDashboard("LL/Avg Tag Area", rawData[10]);
+        }
+
+        // Limelight targeting data
+        dashboard.publishToSmartDashboard("LL/TX (deg)", tx.get());
+        dashboard.publishToSmartDashboard("LL/TY (deg)", ty.get());
+        dashboard.publishToSmartDashboard("LL/Has Target", hasTarget.get() ? 1.0 : 0.0);
+
+        // Gyro data sent to Limelight
+        dashboard.publishToSmartDashboard("LL/Uploaded Gyro Yaw (deg)", lastUploadedGyroYaw.get());
+
+        // Gyro/Odometry pose
+        dashboard.publishToSmartDashboard("Gyro/X (m)", gyroPose.getX());
+        dashboard.publishToSmartDashboard("Gyro/Y (m)", gyroPose.getY());
+        dashboard.publishToSmartDashboard("Gyro/Yaw (deg)", gyroPose.getRotation().getDegrees());
+
+        // Comparison: Limelight vs Gyro
+        if (estimate != null && estimate.tagCount > 0) {
+            Pose2d llPose = estimate.pose;
+            double xDiff = llPose.getX() - gyroPose.getX();
+            double yDiff = llPose.getY() - gyroPose.getY();
+            double yawDiff = llPose.getRotation().getDegrees() - gyroPose.getRotation().getDegrees();
+            // Normalize yaw difference to -180 to 180
+            while (yawDiff > 180) yawDiff -= 360;
+            while (yawDiff < -180) yawDiff += 360;
+
+            dashboard.publishToSmartDashboard("Diff/X (m)", xDiff);
+            dashboard.publishToSmartDashboard("Diff/Y (m)", yDiff);
+            dashboard.publishToSmartDashboard("Diff/Yaw (deg)", yawDiff);
+            dashboard.publishToSmartDashboard("Diff/Distance (m)", Math.sqrt(xDiff * xDiff + yDiff * yDiff));
+        }
+
+        // Pose estimate validity
+        dashboard.publishToSmartDashboard("LL/Valid Estimate", (estimate != null && estimate.tagCount > 0) ? 1.0 : 0.0);
+        dashboard.publishToSmartDashboard("LL/Is MegaTag2", (estimate != null && estimate.isMegaTag2) ? 1.0 : 0.0);
     }
 
     /**

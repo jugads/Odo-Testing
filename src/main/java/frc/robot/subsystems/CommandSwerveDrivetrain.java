@@ -41,16 +41,23 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
   private static final Rotation2d BLUE_ALLIANCE_PERSPECTIVE = Rotation2d.kZero;
   private static final Rotation2d RED_ALLIANCE_PERSPECTIVE = Rotation2d.k180deg;
 
-  // Autopilot heading PID gains
-  private static final double HEADING_P = 4.0;
-  private static final double HEADING_I = 0.01;
+  // Autopilot heading PID gains (operates in degrees, output in deg/s)
+  // Scaled from prior radians-based gains: 4.0 * (PI/180) ≈ 0.07
+  private static final double HEADING_P = 0.07;
+  private static final double HEADING_I = 0.000175;
   private static final double HEADING_D = 0.0;
 
   private Notifier simNotifier = null;
   private double lastSimTime;
   private boolean hasAppliedOperatorPerspective = false;
 
-  private final PIDController headingController = new PIDController(HEADING_P, HEADING_I, HEADING_D);
+  private final PIDController headingController = createHeadingController();
+
+  private static PIDController createHeadingController() {
+    PIDController controller = new PIDController(HEADING_P, HEADING_I, HEADING_D);
+    controller.enableContinuousInput(-180, 180);
+    return controller;
+  }
 
   private final SwerveRequest.SysIdSwerveTranslation translationCharacterization =
       new SwerveRequest.SysIdSwerveTranslation();
@@ -208,12 +215,31 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
         .orElse(kBLUEHUBPOSE);
   }
 
-  public Rotation2d getAngleToHub() {
+  /**
+   * Gets the absolute field bearing from the robot to the hub in degrees.
+   * 0 degrees = positive X axis (toward red alliance wall).
+   */
+  public double getBearingToHubDegrees() {
     Translation2d robot = poseEstimator.getEstimatedPosition().getTranslation();
     Translation2d hub = kBLUEHUBPOSE;
     double dx = hub.getX() - robot.getX();
     double dy = hub.getY() - robot.getY();
-    return new Rotation2d(Math.atan2(dy, dx));
+    return Math.toDegrees(Math.atan2(dy, dx));
+  }
+
+  /**
+   * Gets the heading error to the hub in degrees.
+   * 0 degrees = robot is pointing directly at the hub (target).
+   * Positive = hub is to the left (CCW), Negative = hub is to the right (CW).
+   */
+  public double getHeadingErrorToHubDegrees() {
+    double bearing = getBearingToHubDegrees();
+    double robotHeading = getPigeon2().getYaw().getValueAsDouble();
+    double error = bearing - robotHeading;
+    // Normalize to -180 to 180
+    while (error > 180) error -= 360;
+    while (error < -180) error += 360;
+    return error;
   }
 
   public SwerveModulePosition[] getModulePositions() {
@@ -239,13 +265,15 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
 
     double veloX = output.vx().in(MetersPerSecond);
     double veloY = output.vy().in(MetersPerSecond);
-    double rotationalRate = headingController.calculate(
-        getGlobalPose().getRotation().getRadians(),
-        output.targetAngle().getRadians());
+    // PID operates in degrees, output converted to rad/s for withRotationalRate()
+    double rotationalRateDegPerSec = headingController.calculate(
+        getGlobalPose().getRotation().getDegrees(),
+        output.targetAngle().getDegrees());
+    double rotationalRateRadPerSec = Math.toRadians(rotationalRateDegPerSec);
 
     setControl(new SwerveRequest.FieldCentric()
         .withVelocityX(veloX)
         .withVelocityY(veloY)
-        .withRotationalRate(rotationalRate));
+        .withRotationalRate(rotationalRateRadPerSec));
   }
 }

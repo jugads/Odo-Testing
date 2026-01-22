@@ -1,5 +1,6 @@
 package frc.robot.util;
 
+import edu.wpi.first.math.geometry.Pose2d;
 import frc.robot.LimelightHelpers.PoseEstimate;
 
 /**
@@ -94,6 +95,30 @@ public class Limelight {
      */
     public String getName() {
         return name;
+    }
+
+    /**
+     * Publishes debug information comparing Limelight pose to gyro/odometry pose.
+     * Call this periodically to diagnose pose estimation issues.
+     *
+     * @param gyroPose The current gyro/odometry-based pose from the drivetrain
+     */
+    public void publishDebugInfo(Pose2d gyroPose) {
+        subscriber.publishDebugInfo(gyroPose);
+    }
+
+    /**
+     * Gets the raw pose data array from MegaTag2.
+     */
+    public double[] getRawPoseData() {
+        return subscriber.getRawPoseData();
+    }
+
+    /**
+     * Gets the last uploaded gyro yaw value.
+     */
+    public double getLastUploadedGyroYaw() {
+        return subscriber.getLastUploadedGyroYaw();
     }
 
     /**

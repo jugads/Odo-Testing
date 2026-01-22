@@ -88,13 +88,14 @@ public class RobotContainer {
   private void configureDashboard() {
     dashboard.setMaxSpeed(MAX_SPEED);
     dashboard.registerPose("MyPose", drivetrain::getGlobalPose);
-    dashboard.registerDouble("Angle to Hub", () -> drivetrain.getAngleToHub().getDegrees());
+    dashboard.registerDouble("Bearing to Hub (deg)", drivetrain::getBearingToHubDegrees);
+    dashboard.registerDouble("Heading Error to Hub (deg)", drivetrain::getHeadingErrorToHubDegrees);
   }
 
   private double getTidalLockRotation() {
+    // headingErrorToHubDegrees: 0 = pointing at target
     return tidalLock.getOutput(
-        drivetrain.getPigeon2().getYaw().getValueAsDouble(),
-        drivetrain.getAngleToHub().getDegrees(),
+        drivetrain.getHeadingErrorToHubDegrees(),
         drivetrain.getState().Speeds.vyMetersPerSecond);
   }
 
@@ -110,7 +111,12 @@ public class RobotContainer {
   }
 
   public void dashboardUpdates() {
+    // Upload gyro orientation to Limelight for MegaTag2 pose estimation
     tagLimelight.uploadGyro(drivetrain.getPigeon2().getRotation2d().getDegrees());
+
+    // Publish debug info comparing Limelight vs Gyro odometry
+    tagLimelight.publishDebugInfo(drivetrain.getGlobalPose());
+
     dashboard.updateRegisteredValues();
     updateVisionMeasurements();
   }
@@ -126,7 +132,9 @@ public class RobotContainer {
 
   public void onEnable() {
     tagLimelight.setThrottle(1);
+    // Reset gyro and immediately upload to Limelight for MegaTag2 synchronization
     drivetrain.getPigeon2().setYaw(0);
+    tagLimelight.uploadGyro(0);
   }
 
   public void onDisable() {
