@@ -1,6 +1,7 @@
 package frc.robot.subsystems;
 
 import static edu.wpi.first.units.Units.*;
+import static frc.robot.Constants.DrivetrainConstants.*;
 import static frc.robot.Constants.VisionConstants.*;
 
 import com.ctre.phoenix6.SignalLogger;
@@ -9,6 +10,10 @@ import com.ctre.phoenix6.swerve.SwerveDrivetrainConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import com.ctre.phoenix6.swerve.jni.SwerveJNI.ModulePosition;
+import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.config.PIDConstants;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.controllers.PPHolonomicDriveController;
 import com.therekrab.autopilot.APTarget;
 import com.therekrab.autopilot.Autopilot.APResult;
 import edu.wpi.first.math.Matrix;
@@ -34,7 +39,6 @@ import frc.robot.Constants;
 import frc.robot.generated.TunerConstants.TunerSwerveDrivetrain;
 import java.util.Optional;
 import java.util.function.Supplier;
-import static frc.robot.Constants.DrivetrainConstants.*;
 
 /**
  * Class that extends the Phoenix 6 SwerveDrivetrain class and implements
@@ -67,6 +71,9 @@ public class CommandSwerveDrivetrain
     new SwerveRequest.SysIdSwerveSteerGains();
   private final SwerveRequest.SysIdSwerveRotation m_rotationCharacterization =
     new SwerveRequest.SysIdSwerveRotation();
+  private final SwerveRequest.ApplyRobotSpeeds m_ApplyRobotSpeeds =
+    new SwerveRequest.ApplyRobotSpeeds();
+
   private final SwerveDrivePoseEstimator globalPose =
     new SwerveDrivePoseEstimator(
       getKinematics(),
@@ -158,6 +165,7 @@ public class CommandSwerveDrivetrain
     if (Utils.isSimulation()) {
       startSimThread();
     }
+    configureAutoBuilder();
   }
 
   /**
@@ -182,6 +190,7 @@ public class CommandSwerveDrivetrain
     if (Utils.isSimulation()) {
       startSimThread();
     }
+    configureAutoBuilder();
   }
 
   /**
@@ -220,6 +229,7 @@ public class CommandSwerveDrivetrain
     if (Utils.isSimulation()) {
       startSimThread();
     }
+    configureAutoBuilder();
   }
 
   /**
@@ -378,8 +388,16 @@ public class CommandSwerveDrivetrain
     return getState().ModulePositions;
   }
 
+  public ChassisSpeeds getChassisSpeeds() {
+    return getState().Speeds;
+  }
+
   public Pose2d getGlobalPose() {
     return globalPose.getEstimatedPosition();
+  }
+
+  public void resetGlobalPose(Pose2d pose) {
+    globalPose.resetPose(pose);
   }
 
   public void updateGlobalPoseWithVisionMeasurements(
@@ -389,26 +407,81 @@ public class CommandSwerveDrivetrain
     globalPose.addVisionMeasurement(visionMeasurements, timestamp);
   }
 
-  // AUTOPILOT STUFF
+  // PATHING STUFF
   public Command DriveToPoint(APTarget point) {
     PIDController pid = new PIDController(4, 0.01, 0);
     APTarget target = point;
     return this.run(() -> {
-    ChassisSpeeds robotRelativeSpeeds = this.getState().Speeds;
-    Pose2d pose = this.getGlobalPose();
+        ChassisSpeeds robotRelativeSpeeds = this.getState().Speeds;
+        Pose2d pose = this.getGlobalPose();
 
-    APResult output = kAutopilot.calculate(pose, robotRelativeSpeeds, target);
+        APResult output = kAutopilot.calculate(
+          pose,
+          robotRelativeSpeeds,
+          target
+        );
 
-    /* these speeds are field relative */
-    double veloX = output.vx().in(MetersPerSecond);
-    double veloY = output.vy().in(MetersPerSecond);
-    Rotation2d headingReference = output.targetAngle();
+        /* these speeds are field relative */
+        double veloX = output.vx().in(MetersPerSecond);
+        double veloY = output.vy().in(MetersPerSecond);
+        Rotation2d headingReference = output.targetAngle();
 
-    this.setControl(new SwerveRequest.FieldCentric()
-        .withVelocityX(veloX)
-        .withVelocityY(veloY)
-        .withRotationalRate(pid.calculate(getGlobalPose().getRotation().getRadians(), headingReference.getRadians())));
-  })
+        this.setControl(
+            new SwerveRequest.FieldCentric()
+              .withVelocityX(veloX)
+              .withVelocityY(veloY)
+              .withRotationalRate(
+                pid.calculate(
+                  getGlobalPose().getRotation().getRadians(),
+                  headingReference.getRadians()
+                )
+              )
+          );
+      })
       .until(() -> kAutopilot.atTarget(this.getGlobalPose(), target))
-      .andThen(() -> this.setControl(new SwerveRequest.Idle()));}
+      .andThen(() -> this.setControl(new SwerveRequest.Idle()));
+  }
+
+  private void configureAutoBuilder() {
+    try {
+      var config = RobotConfig.fromGUISettings();
+      AutoBuilder.configure(
+        () -> getGlobalPose(),
+        this::resetGlobalPose,
+        () -> getState().Speeds,
+        (speeds, feedforwards) ->
+          setControl(
+            m_ApplyRobotSpeeds
+              .withSpeeds(speeds)
+              .withWheelForceFeedforwardsX(
+                feedforwards.robotRelativeForcesXNewtons()
+              )
+              .withWheelForceFeedforwardsY(
+                feedforwards.robotRelativeForcesYNewtons()
+              )
+          ),
+        new PPHolonomicDriveController(
+          // PPHolonomicController is the built in path following controller for holonomic drive trains
+          new PIDConstants(5.25, 0.0, 0.0), // Translation PID constants
+          new PIDConstants(3.7, 0.0, 0.5)
+        ),
+        config,
+        () -> {
+          // Boolean supplier that controls when the path will be mirrored for the red alliance
+          // This will flip the path being followed to the red side of the field.
+          // THE ORIGIN WILL REMAIN ON THE BLUE SIDE
+
+          var alliance = DriverStation.getAlliance();
+          if (alliance.isPresent()) {
+            return alliance.get() == DriverStation.Alliance.Red;
+          }
+          return false;
+        },
+        this
+      );
+      System.out.println("CONFIGURED SUCCESSFULLY");
+    } catch (Exception ex) {
+      System.out.println("Error" + ex.getStackTrace().toString() + ex.getMessage());
+    }
+  }
 }

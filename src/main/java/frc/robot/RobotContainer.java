@@ -29,6 +29,7 @@ import frc.robot.generated.TunerConstants;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
 import frc.robot.util.Limelight;
 import frc.robot.util.TidalLock;
+import frc.robot.commands.Autos;
 import frc.robot.commands.TrackFuel;
 import java.security.Timestamp;
 
@@ -60,10 +61,11 @@ public class RobotContainer {
   public final CommandSwerveDrivetrain drivetrain =
     TunerConstants.createDrivetrain();
   public final TidalLock tidalLock = new TidalLock();
-  public final Limelight tagLimelight = new Limelight("limelight-intake");
+  public final Limelight tagLimelight = new Limelight("limelight-fright");
   public final Limelight intakeLimelight = new Limelight("limelight-back");
+  public final Autos autos = new Autos(drivetrain);
   StructPublisher<Pose2d> publisher = NetworkTableInstance.getDefault()
-    .getStructTopic("MyPose", Pose2d.struct)
+    .getStructTopic("Global Pose", Pose2d.struct)
     .publish();
 
   public RobotContainer() {
@@ -103,9 +105,7 @@ public class RobotContainer {
           )
         )
       );
-joystick.rightTrigger().whileTrue(
-        drivetrain.DriveToPoint(kTARGET)
-);
+    // joystick.rightTrigger().whileTrue(autos.testAuto());
     joystick
       .leftTrigger()
       .whileTrue(
@@ -154,20 +154,7 @@ joystick.rightTrigger().whileTrue(
 
   public Command getAutonomousCommand() {
     // Simple drive forward auton
-    final var idle = new SwerveRequest.Idle();
-    return Commands.sequence(
-      // Reset our field centric heading to match the robot
-      // facing away from our alliance station wall (0 deg).
-      drivetrain.runOnce(() -> drivetrain.seedFieldCentric(Rotation2d.kZero)),
-      // Then slowly drive forward (away from us) for 5 seconds.
-      drivetrain
-        .applyRequest(() ->
-          drive.withVelocityX(0.5).withVelocityY(0).withRotationalRate(0)
-        )
-        .withTimeout(5.0),
-      // Finally idle for the rest of auton
-      drivetrain.applyRequest(() -> idle)
-    );
+    return autos.testAuto();
   }
 
   public void dashboardUpdates() {
@@ -192,11 +179,11 @@ joystick.rightTrigger().whileTrue(
   }
 
   public void onEnable() {
-    tagLimelight.setThrottle(1);
-    drivetrain.getPigeon2().setYaw(0);
+    // tagLimelight.setThrottle(0);
+    // drivetrain.getPigeon2().setYaw(0);
   }
 
   public void onDisable() {
-    tagLimelight.setThrottle(200);
+    // tagLimelight.setThrottle(200);
   }
 }
